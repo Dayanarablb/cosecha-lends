@@ -26,6 +26,10 @@ def crear_cliente(tmp_path, monkeypatch):
     import app.db as db
     importlib.reload(db)
     db.crear_tablas()
+    import app.auth as auth
+    importlib.reload(auth)
+    import app.lotes as lotes
+    importlib.reload(lotes)
     import app.analisis as analisis
     importlib.reload(analisis)
     # Reemplaza el detector real por uno falso
@@ -33,8 +37,16 @@ def crear_cliente(tmp_path, monkeypatch):
 
     import app.main as main
     importlib.reload(main)
-    # Tambien parchea en main el router ya cargado usa el modulo analisis recargado
-    return TestClient(main.app)
+    client = TestClient(main.app)
+    client.post(
+        "/auth/register",
+        json={"name": "Ana", "email": "ana@example.test", "password": "test-password-123"},
+    )
+    client.post(
+        "/auth/login",
+        json={"email": "ana@example.test", "password": "test-password-123"},
+    )
+    return client
 
 
 def imagen_bytes(formato="PNG"):
@@ -49,7 +61,7 @@ def test_subir_y_analizar_imagen(tmp_path, monkeypatch):
     client = crear_cliente(tmp_path, monkeypatch)
 
     # Crear lote
-    r = client.post("/lots", json={"owner": "Ana"})
+    r = client.post("/lots", json={"variedad": "Barraganete"})
     lote_id = r.json()["id"]
 
     # Subir imagen valida
@@ -58,6 +70,11 @@ def test_subir_y_analizar_imagen(tmp_path, monkeypatch):
     assert r2.status_code == 200
     image_id = r2.json()["id"]
     assert r2.json()["lote_id"] == lote_id
+    info = client.get(f"/images/{image_id}")
+    assert info.status_code == 200
+    assert info.json()["lot_id"] == lote_id
+    assert info.json()["variedad"] == "Barraganete"
+    assert client.get(f"/images/{image_id}/file").status_code == 200
 
     # Analizar
     r3 = client.post(f"/images/{image_id}/analyze")
@@ -72,7 +89,7 @@ def test_subir_y_analizar_imagen(tmp_path, monkeypatch):
 
 def test_subir_archivo_no_imagen_da_400(tmp_path, monkeypatch):
     client = crear_cliente(tmp_path, monkeypatch)
-    r = client.post("/lots", json={"owner": "Ana"})
+    r = client.post("/lots", json={"variedad": "Barraganete"})
     lote_id = r.json()["id"]
 
     files = {"file": ("mal.txt", io.BytesIO(b"no soy imagen"), "text/plain")}

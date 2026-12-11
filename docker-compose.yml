@@ -7,9 +7,12 @@ services:
       - "8000:8000"
     volumes:
       - ./backend/uploads:/app/uploads
-      - ./cosechalens.db:/app/cosechalens.db
+      - cosechalens_data:/app/data
     environment:
-      - DATABASE_URL=sqlite:////app/cosechalens.db
+      - DATABASE_URL=sqlite:////app/data/cosechalens_demo.db
+      - UPLOAD_DIR=/app/uploads
+      - PUBLIC_BASE_URL=http://localhost:5173/p
+      - COOKIE_SECURE=false
 
   frontend:
     build:
@@ -19,3 +22,6 @@ services:
       - "5173:80"
     depends_on:
       - backend
+
+volumes:
+  cosechalens_data:

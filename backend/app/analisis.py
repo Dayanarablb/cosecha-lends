@@ -5,11 +5,15 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from PIL import Image, UnidentifiedImageError
 
+from app.auth import require_roles
 from app.db import AnalisisVision, ImagenLote, Lote, get_db
+from app.db import Usuario
+from app.billing import enforce_analysis_limit
 from app.inference import Detector
 
 router = APIRouter()
@@ -28,6 +32,14 @@ class AnalisisOut(BaseModel):
     count_estimate: int
     detections: list
     low_confidence: bool
+
+
+class ImageInfo(BaseModel):
+    id: int
+    lot_id: int
+    public_code: str
+    variedad: str
+    fecha: str
 
 
 def _guardar_imagen(file: UploadFile) -> str:
@@ -67,9 +79,14 @@ def get_detector() -> Detector:
 
 
 @router.post("/lots/{lote_id}/images")
-def subir_imagen(lote_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
+def subir_imagen(
+    lote_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("productor", "admin")),
+):
     lote = db.query(Lote).filter(Lote.id == lote_id).first()
-    if not lote:
+    if not lote or lote.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Lote no encontrado")
 
     ruta = _guardar_imagen(file)
@@ -80,11 +97,55 @@ def subir_imagen(lote_id: int, file: UploadFile = File(...), db: Session = Depen
     return {"id": imagen.id, "lote_id": imagen.lote_id, "file_path": imagen.file_path}
 
 
+@router.get("/images/{image_id}", response_model=ImageInfo)
+def obtener_imagen(
+    image_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("admin", "productor", "tecnico")),
+):
+    image = db.query(ImagenLote).filter(ImagenLote.id == image_id).first()
+    lot = db.query(Lote).filter(Lote.id == image.lote_id).first() if image else None
+    if not lot or (user.rol == "productor" and lot.owner_id != user.id):
+        raise HTTPException(status_code=404, detail="Imagen no encontrada")
+    return ImageInfo(
+        id=image.id,
+        lot_id=lot.id,
+        public_code=lot.public_code,
+        variedad=lot.variedad,
+        fecha=lot.fecha.isoformat() if lot.fecha else "",
+    )
+
+
+@router.get("/images/{image_id}/file")
+def obtener_archivo_imagen(
+    image_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("admin", "productor", "tecnico")),
+):
+    image = db.query(ImagenLote).filter(ImagenLote.id == image_id).first()
+    lot = db.query(Lote).filter(Lote.id == image.lote_id).first() if image else None
+    if not lot or (user.rol == "productor" and lot.owner_id != user.id):
+        raise HTTPException(status_code=404, detail="Imagen no encontrada")
+    if not Path(image.file_path).is_file():
+        raise HTTPException(status_code=404, detail="El archivo de imagen ya no está disponible")
+    return FileResponse(image.file_path)
+
+
 @router.post("/images/{image_id}/analyze", response_model=AnalisisOut)
-def analizar_imagen(image_id: int, db: Session = Depends(get_db)):
+def analizar_imagen(
+    image_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("admin", "productor", "tecnico")),
+):
     imagen = db.query(ImagenLote).filter(ImagenLote.id == image_id).first()
     if not imagen:
         raise HTTPException(status_code=404, detail="Imagen no encontrada")
+    lote = db.query(Lote).filter(Lote.id == imagen.lote_id).first()
+    if not lote or (user.rol == "productor" and lote.owner_id != user.id):
+        raise HTTPException(status_code=404, detail="Imagen no encontrada")
+
+    if user.rol != "admin" and lote.owner_id is not None:
+        enforce_analysis_limit(db, lote.owner_id)
 
     detector = get_detector()
     detecciones = detector.detect(imagen.file_path)
@@ -102,9 +163,7 @@ def analizar_imagen(image_id: int, db: Session = Depends(get_db)):
     db.add(analisis)
 
     # Actualiza estado del lote
-    lote = db.query(Lote).filter(Lote.id == imagen.lote_id).first()
-    if lote:
-        lote.estado = "Pendiente de revision"
+    lote.estado = "Pendiente de revision"
 
     db.commit()
     db.refresh(analisis)
