@@ -22,6 +22,10 @@ def crear_cliente(tmp_path, monkeypatch):
     import app.db as db
     importlib.reload(db)
     db.crear_tablas()
+    import app.auth as auth
+    importlib.reload(auth)
+    import app.lotes as lotes
+    importlib.reload(lotes)
     import app.analisis as analisis
     importlib.reload(analisis)
     monkeypatch.setattr(analisis, "get_detector", lambda: FakeDetector())
@@ -29,7 +33,16 @@ def crear_cliente(tmp_path, monkeypatch):
     importlib.reload(revision)
     import app.main as main
     importlib.reload(main)
-    return TestClient(main.app)
+    client = TestClient(main.app)
+    client.post(
+        "/auth/register",
+        json={"name": "Ana", "email": "ana@example.test", "password": "test-password-123"},
+    )
+    client.post(
+        "/auth/login",
+        json={"email": "ana@example.test", "password": "test-password-123"},
+    )
+    return client
 
 
 def imagen_bytes():
@@ -41,7 +54,7 @@ def imagen_bytes():
 
 def preparar_analisis(client):
     # Crea lote, sube imagen y analiza; devuelve (lote_id, public_code, analysis_id)
-    r = client.post("/lots", json={"owner": "Ana"})
+    r = client.post("/lots", json={"variedad": "Barraganete"})
     lote = r.json()
     files = {"file": ("foto.png", imagen_bytes(), "image/png")}
     r2 = client.post(f"/lots/{lote['id']}/images", files=files)
@@ -66,6 +79,13 @@ def test_ficha_publica_y_qr(tmp_path, monkeypatch):
     client = crear_cliente(tmp_path, monkeypatch)
     lote_id, public_code, analysis_id = preparar_analisis(client)
     client.put(f"/analyses/{analysis_id}/correction", json={"corrected_count": 3})
+
+    lot = next(item for item in client.get("/lots").json() if item["id"] == lote_id)
+    assert lot["count_estimate"] == 1
+    assert lot["photos_analyzed"] == 1
+    assert lot["latest_analysis"]["count_estimate"] == 1
+
+    client.post(f"/lots/{lote_id}/share")
 
     # Ficha publica (sin datos privados)
     r = client.get(f"/public/lots/{public_code}")

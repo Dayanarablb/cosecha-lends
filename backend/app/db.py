@@ -8,7 +8,7 @@ import os
 import secrets
 import string
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 # SQLite local (archivo). Cambiar esta URL permite usar PostgreSQL despues.
@@ -33,6 +33,7 @@ class Lote(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     public_code = Column(String(20), unique=True, index=True, default=generar_public_code)
+    owner_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True, index=True)
     owner = Column(String(100), nullable=True)
     cultivo = Column(String(100), default="Platano")
     variedad = Column(String(100), default="Barraganete")
@@ -41,6 +42,32 @@ class Lote(Base):
     estado = Column(String(40), default="Borrador")
 
     imagenes = relationship("ImagenLote", back_populates="lote")
+    propietario = relationship("Usuario", back_populates="lotes")
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nombre = Column(String(100), nullable=False)
+    correo = Column(String(255), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
+    rol = Column(String(30), nullable=False, default="productor")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    lotes = relationship("Lote", back_populates="propietario")
+    sesiones = relationship("Sesion", back_populates="usuario", cascade="all, delete-orphan")
+
+
+class Sesion(Base):
+    __tablename__ = "sesiones"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+    usuario = relationship("Usuario", back_populates="sesiones")
 
 
 class ImagenLote(Base):
@@ -84,6 +111,10 @@ class Correccion(Base):
 def crear_tablas():
     # Crea las tablas si no existen (suficiente para el MVP).
     Base.metadata.create_all(bind=engine)
+    columns = {column["name"] for column in inspect(engine).get_columns("lotes")}
+    if "owner_id" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE lotes ADD COLUMN owner_id INTEGER REFERENCES usuarios(id)"))
 
 
 def get_db():

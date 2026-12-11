@@ -9,7 +9,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import qrcode
 
+from app.auth import require_roles
 from app.db import AnalisisVision, Correccion, ImagenLote, Lote, get_db
+from app.db import Usuario
 
 router = APIRouter()
 
@@ -31,9 +33,18 @@ class CorreccionOut(BaseModel):
 
 
 @router.put("/analyses/{analysis_id}/correction", response_model=CorreccionOut)
-def corregir_analisis(analysis_id: int, data: CorreccionIn, db: Session = Depends(get_db)):
+def corregir_analisis(
+    analysis_id: int,
+    data: CorreccionIn,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("admin", "productor", "tecnico")),
+):
     analisis = db.query(AnalisisVision).filter(AnalisisVision.id == analysis_id).first()
     if not analisis:
+        raise HTTPException(status_code=404, detail="Analisis no encontrado")
+    imagen = db.query(ImagenLote).filter(ImagenLote.id == analisis.image_id).first()
+    lote = db.query(Lote).filter(Lote.id == imagen.lote_id).first() if imagen else None
+    if not lote or (user.rol == "productor" and lote.owner_id != user.id):
         raise HTTPException(status_code=404, detail="Analisis no encontrado")
 
     # Conserva el resultado original (no se modifica); se guarda la correccion aparte.
@@ -45,11 +56,7 @@ def corregir_analisis(analysis_id: int, data: CorreccionIn, db: Session = Depend
     db.add(correccion)
 
     # Marca el lote como Revisado
-    imagen = db.query(ImagenLote).filter(ImagenLote.id == analisis.image_id).first()
-    if imagen:
-        lote = db.query(Lote).filter(Lote.id == imagen.lote_id).first()
-        if lote:
-            lote.estado = "Revisado"
+    lote.estado = "Revisado"
 
     db.commit()
     db.refresh(correccion)
@@ -66,7 +73,7 @@ def corregir_analisis(analysis_id: int, data: CorreccionIn, db: Session = Depend
 @router.get("/public/lots/{public_code}")
 def ficha_publica(public_code: str, db: Session = Depends(get_db)):
     lote = db.query(Lote).filter(Lote.public_code == public_code).first()
-    if not lote:
+    if not lote or lote.estado != "Compartido":
         raise HTTPException(status_code=404, detail="Lote no encontrado")
 
     # Solo campos autorizados (sin datos privados como owner interno)
@@ -91,9 +98,13 @@ def ficha_publica(public_code: str, db: Session = Depends(get_db)):
 
 
 @router.get("/lots/{lote_id}/qr")
-def qr_lote(lote_id: int, db: Session = Depends(get_db)):
+def qr_lote(
+    lote_id: int,
+    db: Session = Depends(get_db),
+    user: Usuario = Depends(require_roles("admin", "productor", "tecnico")),
+):
     lote = db.query(Lote).filter(Lote.id == lote_id).first()
-    if not lote:
+    if not lote or (user.rol == "productor" and lote.owner_id != user.id):
         raise HTTPException(status_code=404, detail="Lote no encontrado")
 
     # Genera un QR que apunta a la ficha publica del lote

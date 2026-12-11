@@ -13,6 +13,7 @@ frontend/dist/
 *.pt
 *.onnx
 backend/uploads/
+backend/backend/uploads/
 backend/*.db
 *.sqlite3
 
