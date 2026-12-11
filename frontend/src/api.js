@@ -100,6 +100,7 @@ export async function uploadLotImage(lotId, file) {
     lote_id: Number(lotId),
     file_path: file.name,
     captured_at: new Date().toISOString(),
+    url: URL.createObjectURL(file),
   };
   mockImages.push(image);
   return copy(image);
@@ -180,16 +181,21 @@ export async function getPublicLot(publicCode) {
 
   const images = mockImages
     .filter((image) => image.lote_id === lot.id)
-    .map(({ id, captured_at }) => ({ id, captured_at }));
+    .map(({ id, captured_at, url }) => ({ id, captured_at, url }));
   return copy({
     public_code: lot.public_code,
     cultivo: lot.cultivo,
     variedad: lot.variedad,
     fecha: lot.fecha,
     estado: lot.estado,
+    count_estimate: lot.count_estimate,
     images,
     analyses: mockAnalyses.filter((analysis) =>
       images.some((image) => image.id === analysis.image_id),
     ),
   });
+}
+
+export function getLotQrUrl(lotId) {
+  return USE_MOCK ? null : `${API_URL}/lots/${lotId}/qr`;
 }

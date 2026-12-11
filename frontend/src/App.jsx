@@ -12,6 +12,8 @@ import {
   analyzeImage,
   createLot,
   getLots,
+  getLotQrUrl,
+  getPublicLot,
   saveCorrection,
   uploadLotImage,
 } from "./api.js";
@@ -233,6 +235,8 @@ function LotDetails() {
   if (error) return <p role="alert">{error}</p>;
   if (!lot) return <p role="status">Cargando lote...</p>;
 
+  const qrUrl = getLotQrUrl(lot.id);
+
   return (
     <section className="space-y-5 rounded-2xl border border-farm-100 bg-white p-6 shadow-sm">
       <Link to="/" className="text-sm font-medium text-farm-800 hover:underline">
@@ -257,6 +261,26 @@ function LotDetails() {
           <dd className="mt-1 font-medium">{lot.count_estimate ?? "—"}</dd>
         </div>
       </dl>
+      <div className="border-t border-farm-100 pt-5">
+        <h2 className="font-semibold">Ficha pública</h2>
+        <Link
+          to={`/p/${lot.public_code}`}
+          className="mt-2 inline-block text-sm font-medium text-farm-800 hover:underline"
+        >
+          Ver ficha pública
+        </Link>
+        {qrUrl ? (
+          <img
+            src={qrUrl}
+            alt="Código QR de la ficha pública"
+            className="mt-4 h-40 w-40 rounded-lg border border-slate-200 p-2"
+          />
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">
+            El código QR estará disponible al conectar el backend.
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -716,7 +740,99 @@ function CorrectionPage() {
   );
 }
 
+function PublicLotPage() {
+  const { codigo } = useParams();
+  const [lot, setLot] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getPublicLot(codigo)
+      .then((result) => {
+        if (!Array.isArray(result?.images)) {
+          throw new Error("La ficha pública tiene un formato inválido");
+        }
+        if (active) setLot(result);
+      })
+      .catch((reason) => {
+        if (active) {
+          setError(reason instanceof Error ? reason.message : "Error inesperado");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [codigo]);
+
+  if (error) return <p role="alert">{error}</p>;
+  if (!lot) return <p role="status">Cargando ficha pública...</p>;
+
+  const estimate =
+    lot.count_estimate ??
+    lot.analyses?.[lot.analyses.length - 1]?.count_estimate ??
+    "—";
+  const photos = lot.images.filter((image) => image.url);
+
+  return (
+    <article className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-farm-100 bg-white p-5 shadow-sm sm:p-7">
+      <header>
+        <p className="text-sm font-medium text-farm-800">CosechaLens</p>
+        <h1 className="mt-1 text-2xl font-bold">Ficha pública</h1>
+        <p className="mt-1 text-sm text-slate-500">{lot.public_code}</p>
+      </header>
+
+      <StatusBadge status={lot.estado} />
+
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-slate-500">Cultivo</dt>
+          <dd className="mt-1 font-medium">{lot.cultivo}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Variedad</dt>
+          <dd className="mt-1 font-medium">{lot.variedad}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Fecha</dt>
+          <dd className="mt-1 font-medium">{lot.fecha}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Unidades visibles estimadas</dt>
+          <dd className="mt-1 font-medium">{estimate}</dd>
+        </div>
+      </dl>
+
+      <section>
+        <h2 className="font-semibold">Fotografías</h2>
+        {photos.length ? (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {photos.map((image) => (
+              <img
+                key={image.id}
+                src={image.url}
+                alt={`Fotografía del lote ${lot.public_code}`}
+                className="w-full rounded-xl object-cover"
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">
+            No hay fotografías disponibles.
+          </p>
+        )}
+      </section>
+
+      <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+        Estimación visual, no certificación oficial.
+      </p>
+    </article>
+  );
+}
+
 function App() {
+  const isPublicPage = useLocation().pathname.startsWith("/p/");
+
   return (
     <div className="min-h-screen bg-farm-50 text-slate-900">
       <header className="border-b border-farm-100 bg-white">
@@ -725,20 +841,28 @@ function App() {
             <p className="text-lg font-bold text-farm-800">CosechaLens</p>
             <p className="text-xs text-slate-500">Gestión de cosecha</p>
           </div>
-          <span className="rounded-full bg-farm-50 px-3 py-1 text-xs font-medium text-farm-800">
-            Productor
-          </span>
+          {!isPublicPage && (
+            <span className="rounded-full bg-farm-50 px-3 py-1 text-xs font-medium text-farm-800">
+              Productor
+            </span>
+          )}
         </div>
       </header>
 
       <div className="mx-auto flex max-w-7xl">
-        <aside className="hidden min-h-[calc(100vh-73px)] w-60 shrink-0 border-r border-farm-100 bg-white p-4 md:block">
-          <nav className="flex flex-col gap-2" aria-label="Navegación principal">
-            <NavigationLinks />
-          </nav>
-        </aside>
+        {!isPublicPage && (
+          <aside className="hidden min-h-[calc(100vh-73px)] w-60 shrink-0 border-r border-farm-100 bg-white p-4 md:block">
+            <nav className="flex flex-col gap-2" aria-label="Navegación principal">
+              <NavigationLinks />
+            </nav>
+          </aside>
+        )}
 
-        <main className="w-full px-4 py-6 pb-24 sm:px-6 md:pb-8">
+        <main
+          className={`w-full px-4 py-6 sm:px-6 ${
+            isPublicPage ? "" : "pb-24 md:pb-8"
+          }`}
+        >
           <div className="mx-auto max-w-5xl">
             <Routes>
               <Route
@@ -756,6 +880,7 @@ function App() {
                 path="/analisis/:imageId/correccion"
                 element={<CorrectionPage />}
               />
+              <Route path="/p/:codigo" element={<PublicLotPage />} />
               <Route
                 path="/historial"
                 element={<Placeholder title="Historial" />}
@@ -765,25 +890,27 @@ function App() {
         </main>
       </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-farm-100 bg-white p-2 md:hidden"
-        aria-label="Navegación principal"
-      >
-        {navigation.map(({ to, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) =>
-              `rounded-lg px-1 py-2 text-center text-xs font-medium ${
-                isActive ? "text-farm-800" : "text-slate-500"
-              }`
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
+      {!isPublicPage && (
+        <nav
+          className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-farm-100 bg-white p-2 md:hidden"
+          aria-label="Navegación principal"
+        >
+          {navigation.map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                `rounded-lg px-1 py-2 text-center text-xs font-medium ${
+                  isActive ? "text-farm-800" : "text-slate-500"
+                }`
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
