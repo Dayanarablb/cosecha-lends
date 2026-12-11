@@ -3,6 +3,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.db import crear_tablas
+from app.lotes import router as lotes_router
+
 app = FastAPI(title="CosechaLens API", version="0.1.0")
 
 # CORS: permite que el frontend (Vite) llame a la API en desarrollo.
@@ -18,7 +21,17 @@ app.add_middleware(
 )
 
 
+@app.on_event("startup")
+def on_startup():
+    # Crea las tablas al iniciar (MVP con SQLite).
+    crear_tablas()
+
+
 @app.get("/health")
 def health():
     # Endpoint simple para comprobar que la API esta viva.
     return {"status": "ok"}
+
+
+# Rutas de lotes
+app.include_router(lotes_router)
