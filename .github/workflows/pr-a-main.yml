@@ -1,0 +1,29 @@
+name: Abrir PR develop -> main
+
+# Se lanza a mano desde la pestaña Actions cuando develop está listo.
+# Solo abre el PR; la fusión a main la haces tú.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  abrir-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Crear PR si no existe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          existente=$(gh pr list --base main --head develop --state open --json number -q '.[0].number')
+          if [ -n "$existente" ]; then
+            echo "Ya existe el PR #$existente"
+          else
+            gh pr create --base main --head develop \
+              --title "Release: develop -> main" \
+              --body "PR de entrega. Revisar la demo en develop antes de fusionar."
+          fi

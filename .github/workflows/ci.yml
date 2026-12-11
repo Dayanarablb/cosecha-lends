@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  # Un solo job llamado "ci": es el check que exigen las protecciones de rama.
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Backend (sintaxis + tests si existen)
+        run: |
+          if [ -d backend ]; then
+            python -m compileall -q backend
+            if [ -f backend/requirements-ci.txt ] && [ -d backend/tests ]; then
+              pip install -r backend/requirements-ci.txt
+              python -m pytest backend/tests -q
+            else
+              echo "Sin backend/requirements-ci.txt o backend/tests: solo se comprobó la sintaxis."
+            fi
+          else
+            echo "Aún no hay carpeta backend."
+          fi
+
+      - name: Frontend (build si existe)
+        run: |
+          if [ -f frontend/package.json ]; then
+            cd frontend
+            if [ -f package-lock.json ]; then npm ci; else npm install; fi
+            npm run build
+          else
+            echo "Aún no hay frontend."
+          fi

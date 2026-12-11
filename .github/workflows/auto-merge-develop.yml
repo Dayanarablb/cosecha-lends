@@ -1,0 +1,29 @@
+name: Bot - auto-merge a develop
+
+# Cuando daya o andy abren un PR hacia develop, el bot activa el auto-merge.
+# GitHub fusiona solo cuando el check "ci" pasa y no hay conflictos.
+# Este bot NUNCA toca main: solo actúa en PRs cuya base es develop.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [develop]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: >
+      github.event.pull_request.draft == false &&
+      !contains(github.event.pull_request.labels.*.name, 'no-automerge') &&
+      (github.head_ref == 'daya' || github.head_ref == 'andy' ||
+       startsWith(github.head_ref, 'daya/') || startsWith(github.head_ref, 'andy/'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Activar auto-merge (merge commit)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PR_URL"
