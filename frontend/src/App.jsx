@@ -8,7 +8,15 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { analyzeImage, createLot, getLots, uploadLotImage } from "./api.js";
+import {
+  analyzeImage,
+  createLot,
+  getLots,
+  saveCorrection,
+  uploadLotImage,
+} from "./api.js";
+
+const LOW_CONFIDENCE_THRESHOLD = 0.5;
 
 const navigation = [
   { to: "/", label: "Inicio" },
@@ -466,7 +474,9 @@ function AnalysisPage() {
   }, [imageId]);
 
   const detections = analysis?.detections || [];
-  const lowConfidence = detections.filter((detection) => detection.conf < 0.5).length;
+  const lowConfidence = detections.filter(
+    (detection) => detection.conf < LOW_CONFIDENCE_THRESHOLD,
+  ).length;
 
   return (
     <section className="space-y-5">
@@ -517,7 +527,7 @@ function AnalysisPage() {
                       className="pointer-events-none absolute inset-0 h-full w-full"
                     >
                       {detections.map((detection, index) => {
-                        const low = detection.conf < 0.5;
+                        const low = detection.conf < LOW_CONFIDENCE_THRESHOLD;
                         return (
                           <g key={`${detection.x1}-${detection.y1}-${index}`}>
                             <rect
@@ -572,10 +582,136 @@ function AnalysisPage() {
                   Volver al lote
                 </Link>
               )}
+              <Link
+                to={`/analisis/${imageId}/correccion`}
+                state={{ analysis, lotId }}
+                className="block rounded-xl bg-farm-800 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-farm-900"
+              >
+                Revisar y corregir
+              </Link>
             </aside>
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+function CorrectionPage() {
+  const { imageId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const analysis = location.state?.analysis;
+  const lotId = location.state?.lotId;
+  const [correctedCount, setCorrectedCount] = useState(
+    analysis?.count_estimate ?? 0,
+  );
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirmCorrection(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      await saveCorrection(analysis.id, {
+        notes,
+        corrected_count: correctedCount,
+      });
+      navigate(lotId ? `/lotes/${lotId}` : "/");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Error inesperado");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!analysis) {
+    return (
+      <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
+        El resultado original no está disponible.{" "}
+        <Link
+          to={`/analisis/${imageId}`}
+          className="font-semibold underline"
+        >
+          Vuelve a analizar la fotografía
+        </Link>
+        .
+      </p>
+    );
+  }
+
+  return (
+    <section className="mx-auto max-w-xl space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold">Revisar unidades visibles</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Ajusta la estimación si hace falta. El resultado original de la IA se conserva.
+        </p>
+      </div>
+
+      <form
+        onSubmit={confirmCorrection}
+        className="space-y-5 rounded-2xl border border-farm-100 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <p className="rounded-xl bg-farm-50 p-4 text-sm text-farm-900">
+          Unidades visibles estimadas por IA:{" "}
+          <strong>{analysis.count_estimate}</strong>
+        </p>
+
+        <div>
+          <p className="text-sm font-medium text-slate-700">
+            Tu estimación de unidades visibles
+          </p>
+          <div className="mt-2 flex items-center justify-center gap-6">
+            <button
+              type="button"
+              aria-label="Restar una unidad"
+              disabled={correctedCount <= 0}
+              onClick={() => setCorrectedCount((count) => Math.max(0, count - 1))}
+              className="h-12 w-12 rounded-xl border border-farm-200 text-2xl font-semibold text-farm-800 disabled:opacity-40"
+            >
+              −
+            </button>
+            <output className="min-w-12 text-center text-3xl font-bold text-farm-800">
+              {correctedCount}
+            </output>
+            <button
+              type="button"
+              aria-label="Sumar una unidad"
+              onClick={() => setCorrectedCount((count) => count + 1)}
+              className="h-12 w-12 rounded-xl border border-farm-200 text-2xl font-semibold text-farm-800"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Comentario (opcional)
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            rows="3"
+            className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3"
+          />
+        </label>
+
+        {error && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            No se pudo guardar la corrección: {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full rounded-xl bg-farm-800 px-4 py-3 text-sm font-semibold text-white hover:bg-farm-900 disabled:opacity-60"
+        >
+          {saving ? "Guardando..." : "Confirmar"}
+        </button>
+      </form>
     </section>
   );
 }
@@ -615,6 +751,10 @@ function App() {
               <Route
                 path="/analisis/:imageId"
                 element={<AnalysisPage />}
+              />
+              <Route
+                path="/analisis/:imageId/correccion"
+                element={<CorrectionPage />}
               />
               <Route
                 path="/historial"

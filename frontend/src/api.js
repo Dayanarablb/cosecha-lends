@@ -118,7 +118,7 @@ export async function analyzeImage(imageId) {
   const detections = [
     { x1: 20, y1: 24, x2: 96, y2: 112, conf: 0.94 },
     { x1: 112, y1: 36, x2: 188, y2: 124, conf: 0.88 },
-    { x1: 204, y1: 48, x2: 280, y2: 136, conf: 0.79 },
+    { x1: 204, y1: 48, x2: 280, y2: 136, conf: 0.42 },
   ];
   const analysis = {
     id: Date.now(),
