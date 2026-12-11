@@ -8,7 +8,7 @@ import os
 import secrets
 import string
 
-from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 # SQLite local (archivo). Cambiar esta URL permite usar PostgreSQL despues.
@@ -63,6 +63,7 @@ class AnalisisVision(Base):
     model_version = Column(String(100), nullable=False)
     count_estimate = Column(Integer, nullable=False)
     detections_json = Column(Text, nullable=False)  # lista de cajas en JSON
+    low_confidence = Column(Boolean, default=False)  # True si hay detecciones con baja confianza
 
     imagen = relationship("ImagenLote", back_populates="analisis")
     correccion = relationship("Correccion", back_populates="analisis", uselist=False)
