@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
 } from "react-router-dom";
-import { createLot, getLots, uploadLotImage } from "./api.js";
+import { analyzeImage, createLot, getLots, uploadLotImage } from "./api.js";
 
 const navigation = [
   { to: "/", label: "Inicio" },
@@ -288,7 +289,7 @@ function NewLotForm() {
       const image = await uploadLotImage(lot.id, file);
       if (image.id == null) throw new Error("La API no devolvió el identificador de la imagen");
       navigate(`/analisis/${image.id}`, {
-        state: { lotId: lot.id, imagePreview: URL.createObjectURL(file) },
+        state: { lotId: lot.id, imageFile: file },
       });
     } catch (reason) {
       const detail =
@@ -402,6 +403,183 @@ function NewLotForm() {
   );
 }
 
+function isDetection(detection) {
+  return (
+    detection &&
+    [detection.x1, detection.y1, detection.x2, detection.y2, detection.conf].every(
+      Number.isFinite,
+    )
+  );
+}
+
+function AnalysisPage() {
+  const { imageId } = useParams();
+  const location = useLocation();
+  const imageFile = location.state?.imageFile;
+  const lotId = location.state?.lotId;
+  const analysisRequests = useRef(new Map());
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [dimensions, setDimensions] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!imageFile) {
+      setPreviewUrl("");
+      return undefined;
+    }
+
+    const url = URL.createObjectURL(imageFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
+
+  useEffect(() => {
+    let active = true;
+    const request =
+      analysisRequests.current.get(imageId) || analyzeImage(imageId);
+    analysisRequests.current.set(imageId, request);
+    request
+      .then((result) => {
+        if (
+          !Number.isFinite(result?.count_estimate) ||
+          !Array.isArray(result?.detections) ||
+          !result.detections.every(isDetection)
+        ) {
+          throw new Error("La API devolvió detecciones con formato inválido");
+        }
+        if (active) setAnalysis(result);
+      })
+      .catch((reason) => {
+        if (active) {
+          setError(reason instanceof Error ? reason.message : "Error inesperado");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [imageId]);
+
+  const detections = analysis?.detections || [];
+  const lowConfidence = detections.filter((detection) => detection.conf < 0.5).length;
+
+  return (
+    <section className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold">Análisis de la fotografía</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Revisa las unidades visibles estimadas y las detecciones marcadas.
+        </p>
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
+          No se pudo analizar la fotografía: {error}
+        </p>
+      )}
+
+      {!previewUrl && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          No está disponible la previsualización. Regresa y carga la fotografía otra vez.
+        </p>
+      )}
+
+      {loading && <p role="status">Analizando fotografía...</p>}
+
+      {analysis && (
+        <>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="flex min-h-64 items-center justify-center overflow-hidden rounded-2xl border border-farm-100 bg-slate-100 p-2">
+              {previewUrl && (
+                <div className="relative inline-block max-h-[65vh] max-w-full">
+                  <img
+                    src={previewUrl}
+                    alt="Fotografía del lote"
+                    onLoad={(event) =>
+                      setDimensions({
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                      })
+                    }
+                    className="block max-h-[65vh] max-w-full rounded-lg object-contain"
+                  />
+                  {dimensions && (
+                    <svg
+                      viewBox={`0 0 ${dimensions.width} ${dimensions.height}`}
+                      preserveAspectRatio="none"
+                      role="img"
+                      aria-label="Cajas de detección sobre la fotografía"
+                      className="pointer-events-none absolute inset-0 h-full w-full"
+                    >
+                      {detections.map((detection, index) => {
+                        const low = detection.conf < 0.5;
+                        return (
+                          <g key={`${detection.x1}-${detection.y1}-${index}`}>
+                            <rect
+                              x={detection.x1}
+                              y={detection.y1}
+                              width={detection.x2 - detection.x1}
+                              height={detection.y2 - detection.y1}
+                              fill="none"
+                              stroke={low ? "#f97316" : "#16a34a"}
+                              strokeWidth="4"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            <title>
+                              Confianza: {Math.round(detection.conf * 100)}%
+                            </title>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <aside className="space-y-4 rounded-2xl border border-farm-100 bg-white p-5 shadow-sm">
+              <div>
+                <p className="text-sm text-slate-600">
+                  Unidades visibles estimadas:
+                </p>
+                <p className="mt-1 text-4xl font-bold text-farm-800">
+                  {analysis.count_estimate}
+                </p>
+              </div>
+              <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                Baja confianza: <strong>{lowConfidence}</strong>
+              </p>
+              <div className="space-y-2 text-xs text-slate-600">
+                <p>
+                  <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-farm-600" />
+                  Confianza adecuada
+                </p>
+                <p>
+                  <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-orange-500" />
+                  Baja confianza; revisar
+                </p>
+              </div>
+              {lotId && (
+                <Link
+                  to={`/lotes/${lotId}`}
+                  className="inline-block text-sm font-medium text-farm-800 hover:underline"
+                >
+                  Volver al lote
+                </Link>
+              )}
+            </aside>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function App() {
   return (
     <div className="min-h-screen bg-farm-50 text-slate-900">
@@ -436,7 +614,7 @@ function App() {
               <Route path="/nuevo-analisis" element={<NewLotForm />} />
               <Route
                 path="/analisis/:imageId"
-                element={<Placeholder title="Análisis" />}
+                element={<AnalysisPage />}
               />
               <Route
                 path="/historial"
