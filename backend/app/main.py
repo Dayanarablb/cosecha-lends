@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import crear_tablas
 from app.lotes import router as lotes_router
+from app.analisis import router as analisis_router
 
 app = FastAPI(title="CosechaLens API", version="0.1.0")
 
@@ -33,5 +34,6 @@ def health():
     return {"status": "ok"}
 
 
-# Rutas de lotes
+# Rutas de lotes e imagenes/analisis
 app.include_router(lotes_router)
+app.include_router(analisis_router)
