@@ -25,4 +25,6 @@
 - Si falla de forma general en barraganete: avisar a Andy para activar plan B (S1 etiquetado + D9 fine-tuning).
 
 ## D7 - Evaluacion conteo automatico vs manual
-Pendiente (requiere `data/eval/conteos_manuales.csv` de A1 y el modulo D3).
+- Script listo: `backend/scripts/evaluar_conteo.py` (lee `data/eval/conteos_manuales.csv`, calcula error absoluto por imagen y MAE, escribe detalle y agrega tabla aqui).
+- Comando: `$env:PYTHONPATH='backend'; python backend/scripts/evaluar_conteo.py`
+- **Pendiente de numeros reales**: falta que A1 entregue fotos + `conteos_manuales.csv` en `data/eval/`. Correr el script en cuanto esten para llenar la tabla con resultados reales.
