@@ -13,6 +13,7 @@ from PIL import Image, UnidentifiedImageError
 from app.auth import require_roles
 from app.db import AnalisisVision, ImagenLote, Lote, get_db
 from app.db import Usuario
+from app.billing import enforce_analysis_limit
 from app.inference import Detector
 
 router = APIRouter()
@@ -142,6 +143,9 @@ def analizar_imagen(
     lote = db.query(Lote).filter(Lote.id == imagen.lote_id).first()
     if not lote or (user.rol == "productor" and lote.owner_id != user.id):
         raise HTTPException(status_code=404, detail="Imagen no encontrada")
+
+    if user.rol != "admin" and lote.owner_id is not None:
+        enforce_analysis_limit(db, lote.owner_id)
 
     detector = get_detector()
     detecciones = detector.detect(imagen.file_path)

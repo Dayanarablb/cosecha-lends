@@ -96,6 +96,12 @@ def test_ficha_publica_y_qr(tmp_path, monkeypatch):
     assert data["aviso"] == "Estimacion visual, no certificacion oficial."
     assert data["imagenes"][0]["conteo_estimado"] == 3  # muestra corregido
 
+    public_image = client.get(
+        f"/public/lots/{public_code}/images/{data['imagenes'][0]['image_id']}"
+    )
+    assert public_image.status_code == 200
+    assert public_image.headers["content-type"] == "image/png"
+
     # QR
     r2 = client.get(f"/lots/{lote_id}/qr")
     assert r2.status_code == 200

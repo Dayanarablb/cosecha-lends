@@ -22,6 +22,14 @@ El registro desde la pantalla crea cuentas de productor. Las cuentas de tecnico,
 
 Las variedades comunes aparecen como sugerencias, pero se puede escribir otra. La variedad es un dato registrado por el productor: el modelo solo detecta platanos visibles y no clasifica variedades.
 
+## Planes SaaS de demostracion
+
+La sección **Planes y suscripciones** presenta los planes Gratis, Pro, Premium, Empresarial y Compradores. Sus precios y límites iniciales son valores de demostración que el administrador puede editar en **Planes y clientes**. Los límites configurados de lotes y análisis se aplican por mes; los análisis se cuentan por fotografía analizada y los lotes por fecha de creación.
+
+Solicitar un plan solo crea una solicitud pendiente para contacto. No hay cobros reales ni confirmaciones de pago simuladas. El historial consulta únicamente registros existentes en la tabla de pagos y permanece vacío hasta conectar una pasarela y registrar transacciones verificadas. Publicidad agrícola y patrocinios aparecen como oportunidades futuras, no como anuncios activos.
+
+La interfaz genera el QR con la dirección pública actual del navegador. Si se publica en un dominio, configura `VITE_PUBLIC_BASE_URL` en `frontend/.env` con el origen público (sin `/p`); el endpoint de imagen QR del backend usa `PUBLIC_BASE_URL` con la ruta `/p` incluida. La ficha pública muestra las fotografías solo cuando el lote está compartido.
+
 ## Base de datos de prueba y ejecucion local (Windows)
 
 Abre una terminal para el backend:
@@ -80,6 +88,9 @@ Requiere Docker Desktop activo. La base y las fotografias se guardan en volumene
 - `POST /lots/{id}/images`, `GET /images/{id}`, `GET /images/{id}/file`
 - `POST /images/{id}/analyze`, `PUT /analyses/{id}/correction`
 - `GET /public/lots/{public_code}`
+- `GET /public/lots/{public_code}/images/{image_id}`
+- `GET /billing/plans`, `GET /billing/me`, `GET /billing/payments`, `POST /billing/requests`
+- `/billing/admin/*` (planes, clientes, solicitudes; administrador)
 
 ## Limitaciones de IA y privacidad
 

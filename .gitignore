@@ -16,6 +16,7 @@ backend/uploads/
 backend/backend/uploads/
 backend/*.db
 *.sqlite3
+*.db-*
 
 # Sistema
 .DS_Store

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import require_roles
 from app.db import Lote, Usuario, get_db
+from app.billing import enforce_lot_limit
 
 router = APIRouter()
 
@@ -95,6 +96,8 @@ def crear_lote(
     user: Usuario = Depends(require_roles("productor", "admin")),
 ):
     # Crea un lote nuevo con codigo publico aleatorio.
+    if user.rol != "admin":
+        enforce_lot_limit(db, user.id)
     lote = Lote(
         owner_id=user.id,
         owner=user.nombre,

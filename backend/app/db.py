@@ -38,6 +38,7 @@ class Lote(Base):
     cultivo = Column(String(100), default="Platano")
     variedad = Column(String(100), default="Barraganete")
     fecha = Column(Date, default=date.today)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
     # Estados: Borrador, Pendiente de revision, Revisado, Compartido
     estado = Column(String(40), default="Borrador")
 
@@ -70,6 +71,62 @@ class Sesion(Base):
     usuario = relationship("Usuario", back_populates="sesiones")
 
 
+class Plan(Base):
+    __tablename__ = "planes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(30), unique=True, nullable=False, index=True)
+    name = Column(String(80), nullable=False)
+    audience = Column(String(20), nullable=False, default="all")
+    price_cents = Column(Integer, nullable=True)
+    analysis_limit = Column(Integer, nullable=True)
+    lot_limit = Column(Integer, nullable=True)
+    storage_gb = Column(Integer, nullable=True)
+    supplier_limit = Column(Integer, nullable=True)
+    features_json = Column(Text, nullable=False, default="[]")
+    active = Column(Boolean, nullable=False, default=True)
+
+
+class Suscripcion(Base):
+    __tablename__ = "suscripciones"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
+    plan_id = Column(Integer, ForeignKey("planes.id"), nullable=False)
+    status = Column(String(30), nullable=False, default="active")
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    usuario = relationship("Usuario")
+    plan = relationship("Plan")
+
+
+class SolicitudPlan(Base):
+    __tablename__ = "solicitudes_planes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    plan_id = Column(Integer, ForeignKey("planes.id"), nullable=False)
+    status = Column(String(30), nullable=False, default="pending")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    usuario = relationship("Usuario")
+    plan = relationship("Plan")
+
+
+class Pago(Base):
+    __tablename__ = "pagos"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    plan_id = Column(Integer, ForeignKey("planes.id"), nullable=True)
+    amount_cents = Column(Integer, nullable=False)
+    currency = Column(String(3), nullable=False, default="USD")
+    status = Column(String(30), nullable=False)
+    reference = Column(String(120), unique=True, nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class ImagenLote(Base):
     __tablename__ = "imagenes"
 
@@ -91,6 +148,7 @@ class AnalisisVision(Base):
     count_estimate = Column(Integer, nullable=False)
     detections_json = Column(Text, nullable=False)  # lista de cajas en JSON
     low_confidence = Column(Boolean, default=False)  # True si hay detecciones con baja confianza
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
 
     imagen = relationship("ImagenLote", back_populates="analisis")
     correccion = relationship("Correccion", back_populates="analisis", uselist=False)
@@ -115,6 +173,13 @@ def crear_tablas():
     if "owner_id" not in columns:
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE lotes ADD COLUMN owner_id INTEGER REFERENCES usuarios(id)"))
+    if "created_at" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE lotes ADD COLUMN created_at DATETIME"))
+    analysis_columns = {column["name"] for column in inspect(engine).get_columns("analisis")}
+    if "created_at" not in analysis_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE analisis ADD COLUMN created_at DATETIME"))
 
 
 def get_db():

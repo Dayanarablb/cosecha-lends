@@ -20,7 +20,6 @@ import {
   getImageInfo,
   getImageUrl,
   getLots,
-  getLotQrUrl,
   getPublicLot,
   getUsers,
   isMockMode,
@@ -34,6 +33,7 @@ import {
   updateUser,
 } from "./api.js";
 import { MOCK_PASSWORD } from "./api.js";
+import { AdminBillingPage, PlansPage, ProjectPage, SubscriptionPage } from "./Billing.jsx";
 
 const LOW_CONFIDENCE_THRESHOLD = 0.5;
 const AuthContext = createContext(null);
@@ -53,20 +53,25 @@ const navigationByRole = {
     { to: "/lotes", label: "Mis lotes", shortLabel: "Lotes", icon: "lots" },
     { to: "/nuevo-analisis", label: "Nuevo análisis", shortLabel: "Nuevo", icon: "camera" },
     { to: "/historial", label: "Historial", shortLabel: "Historial", icon: "history" },
+    { to: "/suscripcion", label: "Mi suscripción", shortLabel: "Plan", icon: "history" },
   ],
   tecnico: [
     { to: "/", label: "Panel técnico", shortLabel: "Inicio", icon: "home" },
     { to: "/lotes", label: "Todos los lotes", shortLabel: "Lotes", icon: "lots" },
     { to: "/historial", label: "Revisión", shortLabel: "Revisión", icon: "history" },
+    { to: "/suscripcion", label: "Mi suscripción", shortLabel: "Plan", icon: "history" },
   ],
   comprador: [
     { to: "/", label: "Panel de compra", shortLabel: "Inicio", icon: "home" },
     { to: "/lotes", label: "Lotes compartidos", shortLabel: "Lotes", icon: "lots" },
+    { to: "/suscripcion", label: "Servicios para compradores", shortLabel: "Plan", icon: "history" },
   ],
   admin: [
     { to: "/", label: "Panel administrador", shortLabel: "Inicio", icon: "home" },
     { to: "/lotes", label: "Todos los lotes", shortLabel: "Lotes", icon: "lots" },
     { to: "/admin/usuarios", label: "Usuarios y roles", shortLabel: "Usuarios", icon: "history" },
+    { to: "/admin/planes", label: "Planes y clientes", shortLabel: "Planes", icon: "history" },
+    { to: "/suscripcion", label: "Mi suscripción", shortLabel: "Plan", icon: "history" },
   ],
 };
 
@@ -264,6 +269,10 @@ function LoginPage({ onAuthenticated, connectionError }) {
           >
             {isRegistering ? "Ya tengo una cuenta" : "¿No tienes cuenta? Crear cuenta"}
           </button>
+          <div className="mt-4 flex justify-center gap-4 text-sm">
+            <Link to="/precios" className="font-medium text-[#276344] hover:underline">Planes</Link>
+            <Link to="/proyecto" className="font-medium text-[#276344] hover:underline">Misión y visión</Link>
+          </div>
 
           {isMockMode && (
             <div className="mt-7 rounded-2xl border border-[#e5ece5] bg-[#f7faf6] p-4">
@@ -739,8 +748,8 @@ function LotDetails() {
   if (error) return <p role="alert">{error}</p>;
   if (!lot) return <p role="status">Cargando lote...</p>;
 
-  const qrUrl = getLotQrUrl(lot.id);
-  const publicUrl = `${window.location.origin}/p/${encodeURIComponent(lot.public_code)}`;
+  const publicBaseUrl = (import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin).replace(/\/+$/, "");
+  const publicUrl = `${publicBaseUrl}/p/${encodeURIComponent(lot.public_code)}`;
   const canEdit = ["productor", "admin"].includes(user.role) && lot.estado === "Borrador" && !lot.photos_count;
 
   async function saveLotChanges(event) {
@@ -898,15 +907,11 @@ function LotDetails() {
           {lot.estado === "Compartido" ? (
             <>
               <div className="mx-auto mt-4 flex w-fit items-center justify-center rounded-2xl border border-[#edf1ed] bg-white p-3">
-                {qrUrl ? (
-                  <img src={qrUrl} alt="Código QR de la ficha pública" className="h-44 w-44" />
-                ) : (
-                  <QRCodeSVG value={publicUrl} size={176} level="M" includeMargin title="Código QR de la ficha pública" />
-                )}
+                <QRCodeSVG value={publicUrl} size={176} level="M" includeMargin title="Código QR de la ficha pública" />
               </div>
-              <Link to={`/p/${lot.public_code}`} className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-[#1d573b] px-4 py-3 text-sm font-semibold text-white hover:bg-[#17472f]">
+              <a href={publicUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-[#1d573b] px-4 py-3 text-sm font-semibold text-white hover:bg-[#17472f]">
                 Abrir ficha pública
-              </Link>
+              </a>
             </>
           ) : (
             <div className="mx-auto mt-4 flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#cbd9cb] bg-[#f7faf6] text-sm text-slate-500">
@@ -1846,6 +1851,8 @@ function AuthenticatedApp({ user, onLogout }) {
               element={user.role === "comprador" ? <Navigate to="/lotes" replace /> : <LotDetails />}
             />
             <Route path="/lotes" element={<LotListPage />} />
+            <Route path="/planes" element={<PlansPage authenticated />} />
+            <Route path="/suscripcion" element={<SubscriptionPage />} />
             <Route
               path="/nuevo-analisis"
               element={["productor", "admin"].includes(user.role) ? <NewLotForm /> : <AccessDenied />}
@@ -1865,6 +1872,10 @@ function AuthenticatedApp({ user, onLogout }) {
             <Route
               path="/admin/usuarios"
               element={user.role === "admin" ? <AdminUsersPage /> : <AccessDenied />}
+            />
+            <Route
+              path="/admin/planes"
+              element={user.role === "admin" ? <AdminBillingPage /> : <AccessDenied />}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -1898,7 +1909,9 @@ function AuthenticatedApp({ user, onLogout }) {
 
 function App() {
   const location = useLocation();
-  const isPublicPage = location.pathname.startsWith("/p/");
+  const isPublicPage =
+    location.pathname.startsWith("/p/") ||
+    ["/precios", "/proyecto"].includes(location.pathname);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(!isPublicPage);
   const [connectionError, setConnectionError] = useState("");
@@ -1938,13 +1951,19 @@ function App() {
               <span className="block text-xs text-slate-500">Trazabilidad de cosecha</span>
             </span>
           </Link>
-          <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#276344] shadow-sm">
-            Ficha pública
-          </span>
+          <nav className="flex items-center gap-3 text-xs font-semibold text-[#276344] sm:text-sm" aria-label="Información">
+            <Link to="/precios" className="hover:underline">Planes</Link>
+            <Link to="/proyecto" className="hover:underline">Misión y visión</Link>
+            {location.pathname.startsWith("/p/") && (
+              <span className="hidden rounded-full bg-white px-3 py-1.5 shadow-sm sm:inline">Ficha pública</span>
+            )}
+          </nav>
         </header>
         <main className="mx-auto max-w-5xl">
           <Routes>
             <Route path="/p/:codigo" element={<PublicLotPage />} />
+            <Route path="/precios" element={<PlansPage />} />
+            <Route path="/proyecto" element={<ProjectPage />} />
           </Routes>
         </main>
       </div>
