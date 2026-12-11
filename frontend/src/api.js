@@ -10,6 +10,30 @@ let mockLots = [
     variedad: "Barraganete",
     fecha: "2026-12-10",
     estado: "Revisado",
+    count_estimate: 3,
+    photos_analyzed: 1,
+  },
+  {
+    id: 2,
+    public_code: "CL-DEMO02",
+    owner: "Productor demo",
+    cultivo: "Plátano",
+    variedad: "Barraganete",
+    fecha: "2026-12-09",
+    estado: "Pendiente de revisión",
+    count_estimate: 5,
+    photos_analyzed: 2,
+  },
+  {
+    id: 3,
+    public_code: "CL-DEMO03",
+    owner: "Productor demo",
+    cultivo: "Plátano",
+    variedad: "Barraganete",
+    fecha: "2026-12-08",
+    estado: "Borrador",
+    count_estimate: null,
+    photos_analyzed: 0,
   },
 ];
 let mockImages = [];
@@ -40,7 +64,9 @@ function newPublicCode() {
 }
 
 export async function getLots() {
-  return USE_MOCK ? copy(mockLots) : request("/lots");
+  const lots = USE_MOCK ? copy(mockLots) : await request("/lots");
+  if (!Array.isArray(lots)) throw new Error("La API no devolvió una lista de lotes");
+  return lots;
 }
 
 export async function createLot(lot) {
@@ -51,6 +77,8 @@ export async function createLot(lot) {
     id: Date.now(),
     public_code: newPublicCode(),
     estado: "Borrador",
+    count_estimate: null,
+    photos_analyzed: 0,
   };
   mockLots = [created, ...mockLots];
   return copy(created);
@@ -82,7 +110,8 @@ export async function analyzeImage(imageId) {
     return request(`/images/${imageId}/analyze`, { method: "POST" });
   }
 
-  if (!mockImages.some((image) => image.id === Number(imageId))) {
+  const image = mockImages.find((item) => item.id === Number(imageId));
+  if (!image) {
     throw new Error("No se encontró la imagen");
   }
 
@@ -99,6 +128,20 @@ export async function analyzeImage(imageId) {
     detections,
   };
   mockAnalyses.push(analysis);
+  mockLots = mockLots.map((lot) =>
+    lot.id === image.lote_id
+      ? {
+          ...lot,
+          count_estimate: analysis.count_estimate,
+          photos_analyzed: mockImages.filter(
+            (item) =>
+              item.lote_id === lot.id &&
+              mockAnalyses.some((saved) => saved.image_id === item.id),
+          ).length,
+          estado: "Pendiente de revisión",
+        }
+      : lot,
+  );
   return copy(analysis);
 }
 
