@@ -7,9 +7,8 @@ services:
       - "8000:8000"
     volumes:
       - ./backend/uploads:/app/uploads
-      - ./cosechalens.db:/app/cosechalens.db
     environment:
-      - DATABASE_URL=sqlite:////app/cosechalens.db
+      - DATABASE_URL=sqlite:////app/uploads/cosechalens.db
 
   frontend:
     build:
