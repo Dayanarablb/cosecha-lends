@@ -597,6 +597,48 @@ function AnalysisPage() {
   );
 }
 
+
+function PublicLotPage() {
+  const { codigo } = useParams();
+  const [lot, setLot] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getPublicLot(codigo)
+      .then((data) => { if (active) setLot(data); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Error inesperado"); });
+    return () => { active = false; };
+  }, [codigo]);
+
+  if (error) return <p role="alert" className="p-6 text-red-700">{error}</p>;
+  if (!lot) return <p role="status" className="p-6">Cargando ficha...</p>;
+
+  return (
+    <section className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-farm-100 bg-white p-6 shadow-sm">
+      <div>
+        <p className="text-sm text-slate-500">Ficha publica</p>
+        <h1 className="mt-1 text-2xl font-bold text-farm-800">{lot.public_code}</h1>
+      </div>
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div><dt className="text-slate-500">Cultivo</dt><dd className="font-medium">{lot.cultivo}</dd></div>
+        <div><dt className="text-slate-500">Variedad</dt><dd className="font-medium">{lot.variedad}</dd></div>
+        <div><dt className="text-slate-500">Fecha</dt><dd className="font-medium">{lot.fecha}</dd></div>
+        <div><dt className="text-slate-500">Estado</dt><dd className="font-medium">{lot.estado}</dd></div>
+      </dl>
+      <div>
+        <p className="text-sm font-medium text-slate-700">Conteo estimado por imagen</p>
+        <ul className="mt-2 list-disc pl-5 text-sm text-slate-700">
+          {(lot.imagenes || []).map((img) => (
+            <li key={img.image_id}>Imagen {img.image_id}: {img.conteo_estimado ?? "-"} unidades visibles estimadas</li>
+          ))}
+          {(!lot.imagenes || lot.imagenes.length === 0) && <li>Sin imagenes analizadas.</li>}
+        </ul>
+      </div>
+      <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">{lot.aviso || "Estimacion visual, no certificacion oficial."}</p>
+    </section>
+  );
+}
 function CorrectionPage() {
   const { imageId } = useParams();
   const location = useLocation();
@@ -756,6 +798,7 @@ function App() {
                 path="/analisis/:imageId/correccion"
                 element={<CorrectionPage />}
               />
+              <Route path="/p/:codigo" element={<PublicLotPage />} />
               <Route
                 path="/historial"
                 element={<Placeholder title="Historial" />}

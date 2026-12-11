@@ -170,6 +170,11 @@ export async function saveCorrection(analysisId, correction) {
   return copy(saved);
 }
 
+export function getQrUrl(lotId) {
+  // Devuelve la URL de la imagen QR que genera el backend.
+  return `${API_URL}/lots/${lotId}/qr`;
+}
+
 export async function getPublicLot(publicCode) {
   if (!USE_MOCK) {
     return request(`/public/lots/${encodeURIComponent(publicCode)}`);
@@ -180,16 +185,14 @@ export async function getPublicLot(publicCode) {
 
   const images = mockImages
     .filter((image) => image.lote_id === lot.id)
-    .map(({ id, captured_at }) => ({ id, captured_at }));
+    .map(({ id, captured_at }) => ({ id, captured_at, conteo_estimado: lot.count_estimate }));
   return copy({
     public_code: lot.public_code,
     cultivo: lot.cultivo,
     variedad: lot.variedad,
     fecha: lot.fecha,
     estado: lot.estado,
-    images,
-    analyses: mockAnalyses.filter((analysis) =>
-      images.some((image) => image.id === analysis.image_id),
-    ),
+    imagenes: images,
+    aviso: "Estimación visual, no certificación oficial.",
   });
 }
