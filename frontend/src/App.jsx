@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
-import { getLots } from "./api.js";
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import { createLot, getLots, uploadLotImage } from "./api.js";
 
 const navigation = [
   { to: "/", label: "Inicio" },
@@ -245,6 +252,156 @@ function LotDetails() {
   );
 }
 
+function NewLotForm() {
+  const navigate = useNavigate();
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [file, setFile] = useState(null);
+  const [savedLot, setSavedLot] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function saveLot(action) {
+    setError("");
+    if (action === "analyze" && !file) {
+      setError("Selecciona una fotografía antes de analizar.");
+      return;
+    }
+
+    setBusy(true);
+    let lot = savedLot;
+    try {
+      if (!lot) {
+        lot = await createLot({
+          cultivo: "Plátano",
+          variedad: "Barraganete",
+          fecha: date,
+        });
+        setSavedLot(lot);
+      }
+      if (lot.id == null) throw new Error("La API no devolvió el identificador del lote");
+
+      if (action === "draft") {
+        navigate(`/lotes/${lot.id}`);
+        return;
+      }
+
+      const image = await uploadLotImage(lot.id, file);
+      if (image.id == null) throw new Error("La API no devolvió el identificador de la imagen");
+      navigate(`/analisis/${image.id}`, {
+        state: { lotId: lot.id, imagePreview: URL.createObjectURL(file) },
+      });
+    } catch (reason) {
+      const detail =
+        reason instanceof Error ? reason.message : "Error inesperado";
+      setError(
+        lot
+          ? `El lote ${lot.public_code} se guardó, pero no se pudo completar la acción: ${detail}`
+          : `No se pudo guardar el lote: ${detail}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-2xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Nuevo lote</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Registra la fecha y agrega una fotografía para comenzar.
+        </p>
+      </div>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          saveLot("draft");
+        }}
+        className="space-y-5 rounded-2xl border border-farm-100 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <label className="block text-sm font-medium text-slate-700">
+          Código del lote
+          <input
+            readOnly
+            value={savedLot?.public_code || "Se asignará al guardar"}
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-500"
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Fecha
+          <input
+            type="date"
+            required
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3"
+          />
+        </label>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Variedad
+          <input
+            readOnly
+            value="Barraganete"
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+          />
+        </label>
+
+        <div>
+          <label
+            htmlFor="lot-photo"
+            className="block text-sm font-medium text-slate-700"
+          >
+            Fotografía
+          </label>
+          <input
+            id="lot-photo"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(event) => setFile(event.target.files?.[0] || null)}
+            className="mt-2 block w-full rounded-xl border border-slate-200 p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-farm-100 file:px-3 file:py-2 file:font-medium file:text-farm-800"
+          />
+          {file && <p className="mt-2 text-xs text-slate-500">{file.name}</p>}
+        </div>
+
+        <aside className="rounded-xl bg-farm-50 p-4 text-sm text-farm-900">
+          <h2 className="font-semibold">Recomendación para la foto</h2>
+          <p className="mt-1 leading-6">
+            Usa buena iluminación, mantén la cámara estable y procura que los
+            plátanos queden visibles dentro del encuadre.
+          </p>
+        </aside>
+
+        {error && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-xl border border-farm-800 px-4 py-3 text-sm font-semibold text-farm-800 hover:bg-farm-50 disabled:opacity-60"
+          >
+            Guardar borrador
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => saveLot("analyze")}
+            className="rounded-xl bg-farm-800 px-4 py-3 text-sm font-semibold text-white hover:bg-farm-900 disabled:opacity-60"
+          >
+            {busy ? "Guardando..." : "Analizar fotografía"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 function App() {
   return (
     <div className="min-h-screen bg-farm-50 text-slate-900">
@@ -276,9 +433,10 @@ function App() {
               />
               <Route path="/lotes/:id" element={<LotDetails />} />
               <Route path="/lotes" element={<Placeholder title="Mis lotes" />} />
+              <Route path="/nuevo-analisis" element={<NewLotForm />} />
               <Route
-                path="/nuevo-analisis"
-                element={<Placeholder title="Nuevo análisis" />}
+                path="/analisis/:imageId"
+                element={<Placeholder title="Análisis" />}
               />
               <Route
                 path="/historial"
