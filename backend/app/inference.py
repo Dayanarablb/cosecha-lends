@@ -31,7 +31,14 @@ class Detector:
         Recibe una ruta de imagen (str/Path) o arreglo y devuelve detecciones.
         Cada deteccion: {x1, y1, x2, y2, conf} en pixeles.
         """
-        model = self._cargar_modelo()
+        try:
+            model = self._cargar_modelo()
+        except Exception:
+            # Fallback demo: si no hay ultralytics/modelo, devuelve lista vacia
+            # para que el flujo (subir-analizar-corregir) se pueda demostrar.
+            self.model_version = f"{self.model_path} (no-disponible)"
+            return []
+
         results = model.predict(
             source=imagen,
             conf=self.conf,
